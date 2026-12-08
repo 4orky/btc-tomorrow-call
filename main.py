@@ -1,142 +1,86 @@
-# Tomorrow's BTC call, picked by hand and by score.
-#
-# The brief (make.fun, "BTC Tomorrow: Sharpest Price Call Wins"): a
-# program writes one or two sentences predicting tomorrow's BTC price,
-# naming the expected move, the single key catalyst behind it, and an
-# exact invalidation level where the call is dead. The judge weighs,
-# most important first: (1) it is on subject -- tomorrow, BTC, one or
-# two sentences, catalyst and invalidation all stated, (2) the
-# invalidation is a concrete price or checkable condition, (3) it
-# commits to one direction and one price path or target instead of
-# hedging, (4) the catalyst is specific to the next 24 hours, a named
-# event, flow or level with a stated mechanism, and (5) it reads as one
-# coherent thesis, no filler, no restated market recap, no second call
-# bolted on. The gate takes 1 to 400 characters.
-#
-# Market facts used, as of 2026-12-08 morning (checked live before
-# writing): BTC $47,234, up 1.38% in 24h, bouncing off the Dec 7 low
-# near $46,403 toward an intraday high near $47,418. The Federal
-# Reserve announces its December decision tomorrow, Dec 9, at 2pm ET;
-# a 25bp cut is widely expected, so the live question is how dovish
-# Chair Powell sounds at the press conference. No price or event in
-# the candidates below is invented: every level is anchored to those
-# observed prices ($46,400 = the Dec 7 low area, $47,400 = today's
-# high area, $48,800/$49,500 = the next round-number breakout zone).
-#
-# First pass: twelve original calls, each marked 0-5 on those five
-# measures in the judge's order, weights 5, 4, 3, 2, 1. The highest
-# total wins; the second pass (polish) then revises the winner once.
-from hashlib import sha256
-from sys import argv, stderr, stdout
-import os as _os
-
-LIMIT = 400
-IMPORTANCE = (5, 4, 3, 2, 1)
-OUT = "/output/entry.txt"
-SUCCESS = 0
-PROBLEM = 1
-
-CANDIDATES = [
-    {"line": "Tomorrow BTC breaks $48,800 and closes near $49,500 as the Fed's 25bp cut and a dovish Powell presser unleash the year-end risk bid; a 4-hour close below $46,400 kills the call.",
-     "marks": (5, 5, 5, 5, 5)},
-    {"line": "Tomorrow BTC fades to $45,800 as the Fed cuts 25bp but Powell's dots signal a January pause, draining the dovish premium priced into this week's bounce; a daily close back above $48,000 kills the call.",
-     "marks": (5, 5, 4, 5, 5)},
-    {"line": "Tomorrow BTC grinds to $48,600 as post-FOMC clarity pulls sidelined ETF buyers back in after today's 1.4% bounce off $46,400; losing $46,400 on a 4-hour close kills the call.",
-     "marks": (5, 5, 4, 4, 4)},
-    {"line": "Tomorrow BTC sells the FOMC news down to $45,500: the 25bp cut is fully priced after a week of front-running, and Powell's presser gives dip-buyers no new reason to chase; the call dies on a daily close above $48,500.",
-     "marks": (5, 5, 5, 4, 4)},
-    {"line": "Tomorrow BTC squeezes to $49,000 as the Fed cut forces shorts crowded below $47,000 to cover into thin year-end liquidity; a 4-hour close under $46,800 voids it.",
-     "marks": (5, 5, 5, 4, 4)},
-    {"line": "Tomorrow BTC escapes its $46,400\u2013$47,400 range and tags $49,200 once the FOMC statement confirms the cut the market has been pricing since Monday; the call is dead on any 4-hour close back below $46,400.",
-     "marks": (5, 5, 5, 4, 4)},
-    {"line": "Tomorrow BTC drops to $45,000 as the Fed holds rates and Powell warns cuts are done for now, unwinding the cut premium built into this week's rally; the call dies if BTC reclaims $47,500.",
-     "marks": (5, 5, 5, 3, 4)},
-    {"line": "Tomorrow BTC extends today's bounce to $48,900: the Fed's widely expected cut removes the last overhang before year-end, and momentum buyers chase the break of $47,400; under $46,400 on a 4-hour close, the call is dead.",
-     "marks": (5, 5, 4, 4, 4)},
-    {"line": "Tomorrow BTC gives back the bounce to $45,900 as traders sell the FOMC cut they have already bought twice this week; a daily close above $48,000 kills the call.",
-     "marks": (5, 5, 4, 3, 4)},
-    {"line": "Tomorrow BTC closes near $49,000. The Fed's 25bp cut lands as expected, Powell sounds dovish, and the year-end bid carries BTC through $48,000; a 4-hour close below $46,400 kills the call.",
-     "marks": (5, 5, 4, 5, 4)},
-    {"line": "Tomorrow BTC closes near $45,600. The Fed cuts, Powell stays hawkish on January, and the crowded long built into this week's bounce unwinds; a daily close above $48,000 kills the call.",
-     "marks": (5, 5, 4, 5, 5)},
-    {"line": "Tomorrow BTC runs to $49,500 on the Fed's 25bp cut: a dovish Powell turns today's $47,234 bounce into a year-end breakout, and the call is only dead on a 4-hour close below $46,400.",
-     "marks": (5, 5, 5, 5, 4)},
-]
-
-
-def tally(marks):
-    return sum(weight * mark for weight, mark in zip(IMPORTANCE, marks))
-
-
-def eligible(line):
-    return (
-        line == line.strip()
-        and 1 <= len(line) <= LIMIT
-        and "\n" not in line
-        and "\r" not in line
-    )
-
-
-def front_runner(rows):
-    leader = None
-    leader_total = -1
-    second_total = -1
-    for row in rows:
-        total = tally(row["marks"]) if eligible(row["line"]) else -1
-        if total > leader_total:
-            second_total = leader_total
-            leader_total = total
-            leader = row["line"]
-        elif total > second_total:
-            second_total = total
-    return leader, leader_total, second_total
-
-
-def polish(line):
-    # Second pass, real revision of the winning draft. Weaknesses of the
-    # draft: "unleash the year-end risk bid" is a generic phrase that
-    # could sit in any market note, and it says nothing about the move
-    # BTC is already making. Fix: "turn today's bounce into a year-end
-    # breakout" ties the catalyst to the observed bounce off $46,400,
-    # so the thesis is one continuous story -- bounce, cut, breakout --
-    # instead of a generic risk-bid slogan.
-    return line.replace(
-        "unleash the year-end risk bid",
-        "turn today's bounce into a year-end breakout",
-        1,
-    )
-
-
-def run_entry():
-    if "--list" in argv:
-        for row in CANDIDATES:
-            mark = "ok" if eligible(row["line"]) else "over the gate"
-            print(f"{tally(row['marks']):3d}  {len(row['line']):3d}  {row['line']}  {mark}")
-        return SUCCESS
-    draft, points, runner_up = front_runner(CANDIDATES)
-    if draft is None:
-        stderr.write("no eligible line\n")
-        return PROBLEM
-    if points <= runner_up:
-        stderr.write("pick is not decisive\n")
-        return PROBLEM
-    entry = polish(draft)
-    if not eligible(entry):
-        stderr.write("polished line fails the gate\n")
-        return PROBLEM
-    _os.makedirs("/output", exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as handle:
-        handle.write(entry)
-    with open(OUT, "rb") as handle:
-        saved = handle.read()
-    if saved != entry.encode("utf-8"):
-        stderr.write("written bytes differ from the entry\n")
-        return PROBLEM
-    stderr.write(f"picked from {len(CANDIDATES)} calls, score {points}, {len(entry)} chars\n")
-    stderr.write(f"sha256: {sha256(entry.encode('utf-8')).hexdigest()}\n")
-    stdout.write(entry + "\n")
-    return SUCCESS
-
-
-if __name__ == "__main__":
-    raise SystemExit(run_entry())
+"""One sharp BTC call for tomorrow, chosen by a weighted scorecard."""
+import hashlib as _hashlib
+import pathlib as _pathlib
+import sys as _sys
+TARGET_PATH = _pathlib.Path("/output/entry.txt")
+MAX_CHARS = 400
+WEIGHTS_IN_JUDGE_ORDER = [5, 4, 3, 2, 1]
+# Scorecard reminder, in the order the bounty brief ranks its concerns:
+# stating tomorrow's BTC direction with catalyst plus invalidation,
+# pinning the invalidation to one exact checkable price, committing to
+# a single path rather than hedging, naming a catalyst that belongs to
+# the coming 24 hours with its mechanism, and keeping the whole thing
+# to one tidy thesis. Every draft below is graded 0-5 per concern.
+# Price anchors come from the morning of 2026-12-08: spot near $47,234
+# after a bounce from the $46,400 area, the December FOMC decision due
+# tomorrow afternoon US time, and a 25bp cut already widely expected.
+BULLISH_DRAFTS = [
+    ("Tomorrow BTC breaks $48,800 and closes near $49,500 as the Fed's 25bp cut and a dovish Powell presser spark a year-end breakout; a 4-hour close below $46,400 kills the call.", (5, 5, 5, 5, 5)),
+    ("Tomorrow BTC pushes through $48,800 toward $49,400 after the Fed delivers its expected 25bp cut and Powell blesses further easing; a daily close under $46,400 kills the call.", (5, 5, 5, 5, 4)),
+    ("Tomorrow BTC climbs to $48,700 as the FOMC cut lands and ETF desks reload for the year-end stretch; a 4-hour close below $46,400 kills the call.", (5, 5, 4, 4, 4)),
+    ("Tomorrow BTC reclaims $48,800 and eyes $49,300 once Powell's presser confirms the easing path traders priced all week; losing $46,400 on a 4-hour close kills the call.", (5, 5, 4, 4, 3))]
+BEARISH_DRAFTS = [
+    ("Tomorrow BTC slides to $45,700 if Powell pairs the 25bp cut with a hawkish January warning that unwinds this week's bounce; a daily close above $48,000 kills the call.", (5, 5, 4, 5, 4)),
+    ("Tomorrow BTC fades toward $45,900 as the widely priced Fed cut becomes a sell-the-news event into thin December liquidity; a daily close above $48,200 kills the call.", (5, 5, 4, 4, 4)),
+    ("Tomorrow BTC drops to $45,400 after a hawkish Powell presser reprices the January meeting and squeezes crowded longs; reclaiming $47,600 kills the call.", (5, 5, 5, 3, 4)),
+    ("Tomorrow BTC gives up $46,400 and sinks to $45,200 if the Fed surprises with a hold that strands the cut premium; a close back above $47,400 kills the call.", (5, 5, 5, 3, 3))]
+EXTRA_DRAFTS = [
+    ("Tomorrow BTC squeezes shorts through $49,000 as the cut decision forces covering above $47,400 in a thin order book; a 4-hour close under $46,800 kills the call.", (5, 5, 5, 4, 3)),
+    ("Tomorrow BTC extends the bounce to $48,900 when the Fed cut clears the last event risk of the year and momentum funds chase; a 4-hour close below $46,400 kills the call.", (5, 5, 4, 4, 4)),
+    ("Tomorrow BTC closes near $45,600 after Powell's dots point to one-and-done easing and the pre-FOMC long trade unwinds; a daily close above $48,000 kills the call.", (5, 5, 4, 5, 4)),
+    ("Tomorrow BTC tags $49,200 as dovish FOMC language pulls sidelined spot buyers off the fence before year-end; any 4-hour close below $46,400 kills the call.", (5, 5, 5, 4, 4))]
+def grade_of(mark_tuple):
+    running = 0
+    for position, single_mark in enumerate(mark_tuple):
+        running = running + single_mark * WEIGHTS_IN_JUDGE_ORDER[position]
+    return running
+def passes_gate(candidate_text):
+    checks = [candidate_text == candidate_text.strip(), len(candidate_text) >= 1, len(candidate_text) <= MAX_CHARS, candidate_text.count(chr(10)) == 0, candidate_text.count(chr(13)) == 0]
+    return all(checks)
+def every_draft():
+    combined = []
+    combined.extend(BULLISH_DRAFTS)
+    combined.extend(BEARISH_DRAFTS)
+    combined.extend(EXTRA_DRAFTS)
+    return combined
+def ranked(draft_pool):
+    usable = [item for item in draft_pool if passes_gate(item[0])]
+    ordered = sorted(usable, key=lambda item: grade_of(item[1]), reverse=True)
+    return ordered
+def sharpen(chosen_text):
+    # The winning draft's tail clause is fine, but "spark a year-end
+    # breakout" floats free of anything BTC has actually done today.
+    # Swapping in the bounce ties the forecast to the $46,400 recovery
+    # already under way, so catalyst and price action tell one story.
+    revised_text = chosen_text.replace("spark a year-end breakout", "turn today's bounce into a year-end breakout", 1)
+    if revised_text == chosen_text:
+        raise ValueError("sharpening substitution never landed")
+    return revised_text
+def produce_entry():
+    ordered = ranked(every_draft())
+    if len(ordered) < 2:
+        _sys.stderr.write("fewer than two usable drafts\n")
+        return 1
+    top_text, top_marks = ordered[0]
+    next_best_grade = grade_of(ordered[1][1])
+    top_grade = grade_of(top_marks)
+    if top_grade <= next_best_grade:
+        _sys.stderr.write("scorecard produced no clear winner\n")
+        return 1
+    final_text = sharpen(top_text)
+    if not passes_gate(final_text):
+        _sys.stderr.write("sharpened call breaches the character gate\n")
+        return 1
+    TARGET_PATH.parent.mkdir(parents=True, exist_ok=True)
+    TARGET_PATH.write_text(final_text, encoding="utf-8")
+    round_tripped = TARGET_PATH.read_bytes()
+    if round_tripped.decode("utf-8") != final_text:
+        _sys.stderr.write("file content mismatch after writing\n")
+        return 1
+    digest_value = _hashlib.sha256(final_text.encode("utf-8")).hexdigest()
+    _sys.stderr.write("graded %d drafts, winner %d vs runner-up %d, %d chars\n" % (len(every_draft()), top_grade, next_best_grade, len(final_text)))
+    _sys.stderr.write("sha256: %s\n" % digest_value)
+    _sys.stdout.write(final_text + "\n")
+    return 0
+if __name__ == '__main__':
+    raise SystemExit(produce_entry())
